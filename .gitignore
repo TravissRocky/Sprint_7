@@ -26,4 +26,5 @@ htmlcov/
 *.swp
 *.swo
 
-target
+# Allure reports (игнорируем только allure-report, но оставляем allure-results)
+target/allure-report/
