@@ -1,6 +1,7 @@
 import pytest
 import requests
 import allure
+from helpers import ERROR_MESSAGES, STATUS_CODES, delete_courier
 
 
 class TestCourier:
@@ -23,8 +24,11 @@ class TestCourier:
         
         response = requests.post(f"{base_url}/courier", data=payload)
         
-        assert response.status_code == 201
+        assert response.status_code == STATUS_CODES["CREATED"]
         assert response.json() == {"ok": True}
+        
+        # Очистка: удаляем созданного курьера
+        delete_courier(login, password)
     
     @allure.title("Тест создания дублирующегося курьера")
     @allure.description("Проверяем, что нельзя создать двух одинаковых курьеров")
@@ -43,12 +47,12 @@ class TestCourier:
         
         # Создаем первого курьера
         response1 = requests.post(f"{base_url}/courier", data=payload)
-        assert response1.status_code == 201
+        assert response1.status_code == STATUS_CODES["CREATED"]
         
         # Пытаемся создать курьера с тем же логином
         response2 = requests.post(f"{base_url}/courier", data=payload)
-        assert response2.status_code == 409
-        assert "уже используется" in response2.json()["message"]
+        assert response2.status_code == STATUS_CODES["CONFLICT"]
+        assert ERROR_MESSAGES["COURIER_ALREADY_EXISTS"] in response2.json()["message"]
     
     @allure.title("Тест создания курьера без обязательных полей")
     @allure.description("Проверяем, что запрос возвращает ошибку при отсутствии обязательных полей")
@@ -66,11 +70,11 @@ class TestCourier:
         
         response = requests.post(f"{base_url}/courier", data=payload)
         # API может возвращать разные коды ошибок для отсутствующих полей
-        assert response.status_code in [400, 409]
-        if response.status_code == 400:
-            assert "Недостаточно данных для создания учетной записи" in response.json()["message"]
-        elif response.status_code == 409:
-            assert "уже используется" in response.json()["message"]
+        assert response.status_code in [STATUS_CODES["BAD_REQUEST"], STATUS_CODES["CONFLICT"]]
+        if response.status_code == STATUS_CODES["BAD_REQUEST"]:
+            assert ERROR_MESSAGES["INSUFFICIENT_DATA_FOR_CREATION"] in response.json()["message"]
+        elif response.status_code == STATUS_CODES["CONFLICT"]:
+            assert ERROR_MESSAGES["COURIER_ALREADY_EXISTS"] in response.json()["message"]
     
     @allure.title("Тест создания курьера с пустыми полями")
     @allure.description("Проверяем, что запрос возвращает ошибку при пустых полях")
@@ -83,8 +87,8 @@ class TestCourier:
         }
         
         response = requests.post(f"{base_url}/courier", data=payload)
-        assert response.status_code == 400
-        assert "Недостаточно данных для создания учетной записи" in response.json()["message"]
+        assert response.status_code == STATUS_CODES["BAD_REQUEST"]
+        assert ERROR_MESSAGES["INSUFFICIENT_DATA_FOR_CREATION"] in response.json()["message"]
 
 
 class TestCourierLogin:
@@ -106,7 +110,7 @@ class TestCourierLogin:
         
         response = requests.post(f"{base_url}/courier/login", data=payload)
         
-        assert response.status_code == 200
+        assert response.status_code == STATUS_CODES["OK"]
         assert "id" in response.json()
     
     @allure.title("Тест авторизации курьера без обязательных полей")
@@ -124,10 +128,10 @@ class TestCourierLogin:
         
         response = requests.post(f"{base_url}/courier/login", data=payload)
         # API может возвращать разные коды ошибок для отсутствующих полей
-        assert response.status_code in [400, 504]
-        if response.status_code == 400:
-            assert "Недостаточно данных для входа" in response.json()["message"]
-        elif response.status_code == 504:
+        assert response.status_code in [STATUS_CODES["BAD_REQUEST"], STATUS_CODES["GATEWAY_TIMEOUT"]]
+        if response.status_code == STATUS_CODES["BAD_REQUEST"]:
+            assert ERROR_MESSAGES["INSUFFICIENT_DATA_FOR_LOGIN"] in response.json()["message"]
+        elif response.status_code == STATUS_CODES["GATEWAY_TIMEOUT"]:
             # Gateway timeout - сервер не может обработать запрос
             pass
     
@@ -141,8 +145,8 @@ class TestCourierLogin:
         }
         
         response = requests.post(f"{base_url}/courier/login", data=payload)
-        assert response.status_code == 404
-        assert "Учетная запись не найдена" in response.json()["message"]
+        assert response.status_code == STATUS_CODES["NOT_FOUND"]
+        assert ERROR_MESSAGES["ACCOUNT_NOT_FOUND"] in response.json()["message"]
     
     @allure.title("Тест авторизации несуществующего курьера")
     @allure.description("Проверяем, что запрос возвращает ошибку для несуществующего пользователя")
@@ -154,5 +158,5 @@ class TestCourierLogin:
         }
         
         response = requests.post(f"{base_url}/courier/login", data=payload)
-        assert response.status_code == 404
-        assert "Учетная запись не найдена" in response.json()["message"]
+        assert response.status_code == STATUS_CODES["NOT_FOUND"]
+        assert ERROR_MESSAGES["ACCOUNT_NOT_FOUND"] in response.json()["message"]
